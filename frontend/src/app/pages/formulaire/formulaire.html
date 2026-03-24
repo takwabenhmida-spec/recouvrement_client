@@ -1,0 +1,331 @@
+<div class="page-wrapper"> 
+
+  <div class="bank-header">
+    <img src="/logo-stb.png" alt="STB Bank" class="bank-logo" />
+    <div class="client-info">
+      <span>{{ clientData?.nomComplet }}</span>
+      <span class="badge">{{ clientData?.villeAgence }}</span>
+    </div>
+  </div>
+
+  <div class="back-btn-wrapper">
+    <button class="back-btn" (click)="retourDossiers()">← Retour à mes dossiers</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab" [class.active]="ongletActif === 'overview'" (click)="ongletActif = 'overview'">📊 Vue d'ensemble</button>
+    <button class="tab" [class.active]="ongletActif === 'paiements'" (click)="ongletActif = 'paiements'">💵 Paiements</button>
+    <button class="tab" [class.active]="ongletActif === 'relances'" (click)="ongletActif = 'relances'">📞 Relances</button>
+    <button class="tab" [class.active]="ongletActif === 'communications'" (click)="ongletActif = 'communications'">💬 Communications</button>
+    <button class="tab" [class.active]="ongletActif === 'actions'" (click)="ongletActif = 'actions'">📋 Actions</button>
+  </div>
+
+  <!-- Vue d'ensemble -->
+  <ng-container *ngIf="ongletActif === 'overview'">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Montant total</div>
+        <div class="stat-value">{{ (dossier?.montantInitial || 0) | number }} TND</div>
+      </div>
+      <div class="stat-card success">
+        <div class="stat-label">Montant payé</div>
+        <div class="stat-value">{{ montantPaye | number }} TND</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-label">Montant impayé</div>
+        <div class="stat-value">{{ dossier?.montantImpaye | number }} TND</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-label">Jours de retard</div>
+        <div class="stat-value">{{ joursRetard }} jours</div>
+      </div>
+    </div>
+
+    <div class="progress-section">
+      <div class="progress-label">
+        <span>Progression du paiement</span>
+        <span>: {{ progressionPaiement }}%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" [style.width.%]="progressionPaiement"></div>
+      </div>
+      <div class="progress-legend">
+        <span>Payé : {{ (dossier?.montantInitial || 0) - (dossier?.montantImpaye || 0) | number }} TND</span>
+        <span>Impayé : {{ dossier?.montantImpaye | number }} TND</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>📋 Détail des échéances</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Montant</th>
+            <th>Date</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let e of dossier?.echeances">
+            <td>{{ e.montant | number }} TND</td>
+            <td>{{ e.dateEcheance | date:'dd/MM/yyyy' }}</td>
+            <td>
+              <span class="status"
+                [class.payé]="e.statut === 'paye'"
+                [class.partiel]="e.statut === 'partiel'"
+                [class.impayé]="e.statut === 'impaye'">
+                {{ e.statut | uppercase }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section" *ngIf="!submitted; else confirmationBlock">
+      <h3>✍️ Déclarer une intention</h3>
+      <form [formGroup]="form" (ngSubmit)="onSubmit()">
+        <div class="field">
+          <label>Choisissez votre action *</label>
+          <div class="intention-options">
+            <div *ngFor="let action of actionsDisponibles"
+              class="intention-card"
+              [class.selected]="form.get('typeIntention')?.value === action.value"
+              (click)="form.get('typeIntention')?.setValue(action.value)">
+              <span class="intention-label">{{ action.label }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field" *ngIf="form.get('typeIntention')?.value === 'demande_echeance' || form.get('typeIntention')?.value === 'promesse_paiement'">
+          <label>Date souhaitée *</label>
+          <input type="date" formControlName="datePaiementPrevue" />
+        </div>
+
+        <div class="field" *ngIf="form.get('typeIntention')?.value === 'paiement_partiel'">
+          <label>Montant proposé *</label>
+          <input type="number" formControlName="montantPropose" placeholder="Montant en TND" />
+        </div>
+
+        <div class="field">
+          <label>Commentaire (optionnel)</label>
+          <textarea formControlName="commentaire" rows="3"
+            placeholder="Précisez votre situation..."></textarea>
+        </div>
+
+        <button type="submit" [disabled]="form.invalid || loading">
+          {{ loading ? 'Envoi en cours...' : '✅ Valider mon intention' }}
+        </button>
+      </form>
+    </div>
+
+    <ng-template #confirmationBlock>
+      <div class="success-box">
+        <div>✅</div>
+        <h3>Intention enregistrée avec succès !</h3>
+        <p>Votre banque traitera votre demande dans les plus brefs délais.</p>
+      </div>
+    </ng-template>
+  </ng-container>
+
+  <!-- Paiements -->
+  <ng-container *ngIf="ongletActif === 'paiements'">
+    <div class="section">
+      <h3>💵 Historique des paiements</h3>
+      <table>
+        <thead>
+          <tr><th>Montant payé</th><th>Date</th><th>Type</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of dossier?.paiements">
+            <td>{{ p.montantPaye | number }} TND</td>
+            <td>{{ p.datePaiement | date:'dd/MM/yyyy' }}</td>
+            <td>{{ p.typePaiement }}</td>
+          </tr>
+          <tr *ngIf="dossier?.paiements?.length === 0">
+            <td colspan="3" style="text-align:center; color:#888;">Aucun paiement enregistré</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+
+  <!-- Relances -->
+  <!-- Relances -->
+<ng-container *ngIf="ongletActif === 'relances'">
+  <div class="section">
+    <div class="relance-header-row">
+      <h3>📋 Historique des relances</h3>
+      <span class="relance-count-badge">{{ dossier?.relances?.length }} relances</span>
+    </div>
+
+    <div class="relances-list">
+      <div class="relance-card" *ngFor="let r of dossier?.relances">
+
+        <div class="relance-top">
+          <div class="relance-icon-canal">
+            <span class="relance-icon">
+              {{ r.moyen === 'SMS' ? '💬' : r.moyen === 'Email' ? '✉️' : '📞' }}
+            </span>
+            <span class="relance-canal-badge">{{ r.moyen }}</span>
+            <span class="relance-date">{{ r.dateRelance | date:'dd/MM/yyyy' }}</span>
+          </div>
+
+          <span class="status"
+            [class.statut-envoye]="r.statut === 'envoye'"
+            [class.statut-repondu]="r.statut === 'repondu'"
+            [class.statut-sans-reponse]="r.statut === 'sans_reponse'">
+            {{ r.statut | uppercase }}
+          </span>
+        </div>
+
+        <div class="relance-message">
+          🏦 {{ r.contenu || '(Relance envoyée par la banque)' }}
+        </div>
+
+        <button class="reply-toggle-btn"
+          type="button"
+          *ngIf="relanceRepondreIndex !== r.idRelance && !relanceReponsesEnvoyees.includes(r.idRelance) && r.statut !== 'repondu'"
+          (click)="ouvrirReponseRelance(r)">
+          ↩ Répondre à cette relance
+        </button>
+
+        <div class="reply-form" *ngIf="relanceRepondreIndex === r.idRelance">
+          <div class="reply-context">
+            ↩ Vous répondez à la relance du {{ r.dateRelance | date:'dd/MM/yyyy' }} ({{ r.moyen }})
+          </div>
+          <textarea
+            [(ngModel)]="reponseRelanceTexte"
+            [ngModelOptions]="{standalone: true}"
+            rows="3"
+            placeholder="Votre réponse à la banque..."
+            class="reply-textarea">
+          </textarea>
+          <div class="reply-actions">
+            <button class="reply-send-btn"
+              type="button"
+              [disabled]="!reponseRelanceTexte.trim() || relanceSending"
+              (click)="envoyerReponseRelance(r)">
+              {{ relanceSending ? 'Envoi...' : '📨 Envoyer' }}
+            </button>
+            <button class="reply-cancel-btn"
+              type="button"
+              (click)="annulerReponseRelance()">
+              Annuler
+            </button>
+          </div>
+        </div>
+
+        <div class="reply-sent" *ngIf="r.statut === 'repondu'">
+          ✅ Cette relance a été traitée.
+        </div>
+
+      </div>
+
+      <div *ngIf="!dossier?.relances?.length"
+           style="color:#888; text-align:center; padding:24px;">
+        Aucune relance reçue.
+      </div>
+    </div>
+  </div>
+</ng-container>
+
+  <!-- Communications -->
+  <ng-container *ngIf="ongletActif === 'communications'">
+    <div class="section">
+      <h3>💬 Messagerie avec la banque</h3>
+
+      <div class="communications-list" style="margin-bottom: 24px;">
+        <ng-container *ngFor="let comm of dossier?.communications">
+
+          <!-- Message banque/système -->
+          <div class="comm-item systeme"
+               *ngIf="comm.origine === 'agent' || comm.origine === 'systeme'">
+            <div class="comm-header">
+              <span class="comm-origine">🏦 BANQUE</span>
+              <span class="comm-date">{{ comm.dateEnvoi | date:'dd/MM/yyyy HH:mm' }}</span>
+            </div>
+            <div class="comm-message">{{ comm.message }}</div>
+          </div>
+
+          <!-- Message client -->
+          <div class="comm-item client" *ngIf="comm.origine === 'client'">
+            <div class="comm-header">
+              <span class="comm-origine" style="color:#2e7d32;">👤 VOUS</span>
+              <span class="comm-date">{{ comm.dateEnvoi | date:'dd/MM/yyyy HH:mm' }}</span>
+            </div>
+            <div class="comm-message">{{ comm.message }}</div>
+          </div>
+
+        </ng-container>
+
+        <div *ngIf="!dossier?.communications?.length"
+             style="color:#888; text-align:center; padding:20px;">
+          Aucune communication pour ce dossier.
+        </div>
+      </div>
+
+      <!-- Formulaire nouveau message -->
+      <form [formGroup]="messageForm" (ngSubmit)="envoyerMessage()">
+        <div class="field">
+          <label>Envoyer un message à la banque</label>
+          <textarea
+            formControlName="message"
+            rows="3"
+            placeholder="Écrivez votre message..."></textarea>
+        </div>
+        <button type="submit" [disabled]="messageForm.invalid || messageSending">
+          {{ messageSending ? 'Envoi...' : '📨 Envoyer' }}
+        </button>
+      </form>
+
+    </div>
+  </ng-container>
+
+  <!-- Actions -->
+  <ng-container *ngIf="ongletActif === 'actions'">
+    <div class="section">
+      <h3>📥 Documents disponibles</h3>
+      <p class="section-desc">Téléchargez vos documents liés à ce dossier</p>
+      <div class="documents-list">
+        <div class="document-item">
+          <div class="doc-icon">📄</div>
+          <div class="doc-info">
+            <div class="doc-title">Reçu de situation</div>
+            <div class="doc-date">Montant impayé : {{ dossier?.montantImpaye | number }} TND</div>
+          </div>
+          <button class="dl-btn" (click)="telechargerRecu()">⬇ Télécharger</button>
+        </div>
+        <div class="document-item">
+          <div class="doc-icon">📄</div>
+          <div class="doc-info">
+            <div class="doc-title">Historique des actions</div>
+            <div class="doc-date">Généré automatiquement</div>
+          </div>
+          <button class="dl-btn" (click)="telechargerHistorique()">⬇ Télécharger</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>⚡ Actions rapides</h3>
+      <div class="actions-rapides">
+        <div class="action-card" (click)="ongletActif = 'overview'">
+          <span class="action-icon">✍️</span>
+          <div>
+            <div class="action-title">Déclarer une intention</div>
+            <div class="action-desc">Paiement ou réclamation</div>
+          </div>
+        </div>
+        <div class="action-card">
+          <span class="action-icon">📞</span>
+          <div>
+            <div class="action-title">Contacter l'agence</div>
+            <div class="action-desc">Support client</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+</div>
